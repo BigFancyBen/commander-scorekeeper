@@ -6,13 +6,17 @@ Four players, 40 life, commander damage, poison, `-1 others` with undo, per-play
 
 ## Install
 
-Needs Rust (stable), Node.js 22+ and WebView2 (built into Windows 11).
+Download **Commander-Setup.exe** from the [latest release](https://github.com/BigFancyBen/commander-scorekeeper/releases/latest) and run it. It installs for your user only (no admin prompt) and adds Commander to the Start menu; right-click it there to pin it to the taskbar.
 
-```powershell
-.\install.ps1
-```
+The exe isn't code-signed, so Windows SmartScreen may say it "protected your PC" the first time: click **More info → Run anyway**.
 
-This builds `Commander.exe` (about 1 MB), copies it to `%LOCALAPPDATA%\Programs\Commander` and adds a **Commander** Start menu shortcut. Right-click it there to pin it to the taskbar or Start. Run it again after pulling changes.
+Windows 11 has everything it needs. On Windows 10, if it says WebView2 is missing, it offers the download page.
+
+Uninstall from Settings → Apps → Installed apps. That also removes the saved game.
+
+## Updates
+
+A few seconds after launch Commander checks the latest GitHub release. When there is a newer one, a green download arrow appears in the title bar; clicking it installs the update and reopens the app. Nothing downloads until it's clicked.
 
 ## Use
 
@@ -28,6 +32,8 @@ The game is saved in the WebView's `localStorage` under `%LOCALAPPDATA%\Commande
 
 ## Develop
 
+Needs Rust (stable) and Node.js 22+.
+
 ```powershell
 cd web
 npm install
@@ -37,8 +43,17 @@ npm run type-check
 ```
 
 ```powershell
-cargo run          # debug build, with devtools (right-click > Inspect)
+cargo run          # debug build, with devtools (right-click > Inspect); never checks for updates
 cargo build --release
+.\install.ps1      # build and install this checkout over the installed copy
 ```
 
-`COMMANDER_TRACE=1` writes launch timings to `%TEMP%\commander-trace.log`.
+`COMMANDER_TRACE=1` writes launch timings to `%TEMP%\commander-trace.log`. `COMMANDER_NO_UPDATE=1` skips the update check; `COMMANDER_UPDATE_FEED=<url>` points it at another release JSON (for testing against a local server).
+
+## Release
+
+```powershell
+.\scriptselease.ps1 0.3.0
+```
+
+Sets the version in `Cargo.toml`, commits, tags `v0.3.0` and pushes. The tag starts `.github/workflows/release.yml`, which builds the installer (Inno Setup, `installer/commander.iss`) and publishes the release that installed copies update to.

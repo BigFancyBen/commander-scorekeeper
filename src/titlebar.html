@@ -28,6 +28,13 @@
   button:hover { background: var(--hover); color: #fcf6b1; }
   button.close:hover { background: var(--close); color: #fff; }
   button svg { width: 10px; height: 10px; }
+  /* Update: hidden until a newer release exists; green like the +1 button. */
+  button.update { display: none; color: #a9e5bb; }
+  button.update:hover { background: #1d6637; color: #fff; }
+  body.update-available button.update, body.update-busy button.update, body.update-failed button.update { display: flex; }
+  body.update-busy button.update { pointer-events: none; animation: pulse 1s ease-in-out infinite alternate; }
+  body.update-failed button.update { color: #e3170a; }
+  @keyframes pulse { from { opacity: 1; } to { opacity: .3; } }
   .exit { display: none; }
   body.fullscreen .enter { display: none; }
   body.fullscreen .exit { display: block; }
@@ -42,6 +49,9 @@
     <rect x="0" y="8" width="6" height="6" fill="#c99a1c"/><rect x="8" y="8" width="6" height="6" fill="#6b5a78"/>
   </svg>
   <div class="spacer" id="drag"></div>
+  <button id="update" class="update" title="Update" aria-label="Update">
+    <svg viewBox="0 0 10 10" fill="currentColor" shape-rendering="crispEdges"><rect x="4" y="0" width="2" height="6"/><rect x="2" y="4" width="6" height="1"/><rect x="3" y="5" width="4" height="1"/><rect x="4" y="6" width="2" height="1"/><rect x="0" y="9" width="10" height="1"/></svg>
+  </button>
   <button id="min" title="Minimize" aria-label="Minimize">
     <svg viewBox="0 0 10 10" fill="currentColor" shape-rendering="crispEdges"><rect x="0" y="5" width="10" height="1"/></svg>
   </button>
@@ -61,6 +71,16 @@
   document.getElementById('min').addEventListener('click', () => send('minimize'));
   document.getElementById('full').addEventListener('click', () => send('fullscreen'));
   document.getElementById('close').addEventListener('click', () => send('close'));
+  document.getElementById('update').addEventListener('click', () => send('update'));
+  // state: 'available' | 'busy' | 'failed'
+  window.__commanderUpdate = (version, state) => {
+    const b = document.getElementById('update');
+    for (const s of ['available', 'busy', 'failed']) document.body.classList.toggle('update-' + s, s === state);
+    b.title = state === 'busy' ? 'Updating to ' + version
+      : state === 'failed' ? 'Update to ' + version + ' failed. Click to try again'
+      : 'Update to ' + version;
+    b.setAttribute('aria-label', b.title);
+  };
   addEventListener('keydown', (e) => {
     if (e.key === 'F11') { e.preventDefault(); send('fullscreen'); }
     if (e.key === 'Escape') send('escape');

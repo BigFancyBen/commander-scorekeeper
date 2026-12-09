@@ -9,11 +9,8 @@ use std::{
 };
 
 fn main() {
-    println!("cargo:rerun-if-changed=assets/commander.rc");
     println!("cargo:rerun-if-changed=assets/commander.ico");
-    embed_resource::compile("assets/commander.rc", embed_resource::NONE)
-        .manifest_optional()
-        .unwrap();
+    write_resource();
 
     let web = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap()).join("web");
     for p in ["src", "index.html", "package.json", "package-lock.json", "vite.config.ts", "tsconfig.json"] {
@@ -35,6 +32,50 @@ fn main() {
     }
     table.push_str("];\n");
     fs::write(PathBuf::from(env::var("OUT_DIR").unwrap()).join("assets.rs"), table).unwrap();
+}
+
+/// The exe's icon and version info. The version comes from Cargo.toml, so a
+/// release only has to change it there.
+fn write_resource() {
+    let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
+    let version = env::var("CARGO_PKG_VERSION").unwrap();
+    let nums: Vec<&str> = version.split(['.', '-']).take(3).collect();
+    let (major, minor, patch) = (nums[0], nums[1], nums[2]);
+    let icon = manifest.join("assets").join("commander.ico");
+    let rc = format!(
+        r#"1 ICON "{icon}"
+
+1 VERSIONINFO
+FILEVERSION {major},{minor},{patch},0
+PRODUCTVERSION {major},{minor},{patch},0
+FILEOS 0x40004
+FILETYPE 0x1
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "Commander"
+      VALUE "FileDescription", "Commander"
+      VALUE "ProductName", "Commander"
+      VALUE "InternalName", "Commander"
+      VALUE "OriginalFilename", "Commander.exe"
+      VALUE "FileVersion", "{version}"
+      VALUE "ProductVersion", "{version}"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END
+"#,
+        // rc.exe reads backslashes as escapes; it takes forward slashes as-is.
+        icon = icon.display().to_string().replace('\\', "/"),
+    );
+    let path = PathBuf::from(env::var("OUT_DIR").unwrap()).join("commander.rc");
+    fs::write(&path, rc).unwrap();
+    embed_resource::compile(&path, embed_resource::NONE).manifest_optional().unwrap();
 }
 
 fn npm(dir: &Path, args: &[&str]) {

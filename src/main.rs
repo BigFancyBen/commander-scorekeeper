@@ -25,6 +25,11 @@ use wry::{
 mod assets {
     include!(concat!(env!("OUT_DIR"), "/assets.rs"));
 }
+mod update;
+
+/// How long after the window appears to ask GitHub for a newer release, so
+/// the check never competes with the launch.
+const UPDATE_CHECK_DELAY: std::time::Duration = std::time::Duration::from_secs(3);
 
 const APP_NAME: &str = "Commander";
 /// WebView2 serves custom protocols as http://<name>.localhost on Windows.
@@ -108,6 +113,12 @@ enum UserEvent {
     Close,
     Resize(ResizeDirection),
     KeepAwake(bool),
+    UpdateAvailable(update::Release),
+    /// The update button was clicked.
+    StartUpdate,
+    /// The installer is running: quit so it can replace the exe.
+    UpdateLaunched,
+    UpdateFailed(String),
 }
 
 /// The restored (not maximized) bounds, plus whether to open maximized or full screen.
@@ -182,6 +193,7 @@ fn ipc_handler(proxy: EventLoopProxy<UserEvent>, is_titlebar: bool) -> impl Fn(R
             "minimize" if is_titlebar => UserEvent::Minimize,
             "close" if is_titlebar => UserEvent::Close,
             "leave" if is_titlebar => UserEvent::Leave,
+            "update" if is_titlebar => UserEvent::StartUpdate,
             "peek" if !is_titlebar => UserEvent::Peek,
             "fullscreen" => UserEvent::ToggleFullscreen,
             "escape" => UserEvent::Escape,
@@ -287,7 +299,37 @@ fn open_external(url: &str) {
     }
 }
 
-fn main() -> wry::Result<()> {
+fn show_update(titlebar: &WebView, release: &update::Release, state: &str) {
+    let _ = titlebar.evaluate_script(&format!(
+        "window.__commanderUpdate && window.__commanderUpdate({:?}, {:?})",
+        release.version, state
+    ));
+}
+
+/// The one failure a user can fix: no WebView2 runtime (rare on Windows 10,
+/// never on 11). Says so and offers the download page.
+fn report_startup_error(error: &wry::Error) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, IDYES, MB_ICONERROR, MB_YESNO};
+    let wide = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
+    let text = format!(
+        "Commander could not start: {error}\n\nIt needs the Microsoft Edge WebView2 Runtime. \
+         Open the download page now?"
+    );
+    let answer = unsafe {
+        MessageBoxW(std::ptr::null_mut(), wide(&text).as_ptr(), wide(APP_NAME).as_ptr(), MB_YESNO | MB_ICONERROR)
+    };
+    if answer == IDYES {
+        open_external("https://developer.microsoft.com/microsoft-edge/webview2/");
+    }
+}
+
+fn main() {
+    if let Err(e) = run() {
+        report_startup_error(&e);
+    }
+}
+
+fn run() -> wry::Result<()> {
     START.get_or_init(Instant::now);
     trace("start");
 
@@ -386,6 +428,9 @@ fn main() -> wry::Result<()> {
     }
     // A title bar that starts hidden (full screen) has nothing to wait for.
     let (mut shown, mut app_ready, mut bar_ready) = (false, false, fullscreen);
+    let mut pending_update: Option<update::Release> = None;
+    let mut updating = false;
+    let update_proxy = event_loop.create_proxy();
 
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
@@ -432,6 +477,43 @@ fn main() -> wry::Result<()> {
                         window.set_focus();
                         let _ = app.focus();
                         sync_titlebar(&window, &titlebar);
+                        let proxy = update_proxy.clone();
+                        std::thread::spawn(move || {
+                            std::thread::sleep(UPDATE_CHECK_DELAY);
+                            if let Some(release) = update::check() {
+                                let _ = proxy.send_event(UserEvent::UpdateAvailable(release));
+                            }
+                        });
+                    }
+                }
+                UserEvent::UpdateAvailable(release) => {
+                    trace(&format!("update available: {}", release.version));
+                    show_update(&titlebar, &release, "available");
+                    pending_update = Some(release);
+                }
+                UserEvent::StartUpdate => {
+                    if let (Some(release), false) = (pending_update.clone(), updating) {
+                        updating = true;
+                        show_update(&titlebar, &release, "busy");
+                        let proxy = update_proxy.clone();
+                        std::thread::spawn(move || {
+                            let _ = proxy.send_event(match update::install(&release) {
+                                Ok(()) => UserEvent::UpdateLaunched,
+                                Err(e) => UserEvent::UpdateFailed(e),
+                            });
+                        });
+                    }
+                }
+                UserEvent::UpdateLaunched => {
+                    trace("update installer started");
+                    quit(normal, &window);
+                    *control_flow = ControlFlow::Exit;
+                }
+                UserEvent::UpdateFailed(error) => {
+                    trace(&format!("update failed: {error}"));
+                    updating = false;
+                    if let Some(release) = &pending_update {
+                        show_update(&titlebar, release, "failed");
                     }
                 }
                 UserEvent::Drag => {
