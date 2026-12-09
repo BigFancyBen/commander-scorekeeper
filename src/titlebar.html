@@ -1,0 +1,81 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  /* Colours from the app (web/src): page #2d1e2f, panel #473455, cream #fcf6b1, red #9a0f08 */
+  :root {
+    --background: #2d1e2f;
+    --foreground: rgb(252 246 177 / 0.7);
+    --muted: rgb(252 246 177 / 0.35);
+    --hover: #473455;
+    --close: #9a0f08;
+  }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: var(--background); color: var(--foreground);
+    user-select: none; -webkit-user-select: none; cursor: default;
+  }
+  .bar { display: flex; align-items: stretch; height: 100%; }
+  .logo { width: 14px; height: 14px; margin: 0 10px 0 12px; align-self: center; pointer-events: none; }
+  .spacer { flex: 1; }
+  button {
+    width: 46px; padding: 0; margin: 0;
+    display: flex; align-items: center; justify-content: center;
+    border: none; border-radius: 0; background: transparent; color: inherit;
+    transition: background-color .1s;
+  }
+  button:hover { background: var(--hover); color: #fcf6b1; }
+  button.close:hover { background: var(--close); color: #fff; }
+  button svg { width: 10px; height: 10px; }
+  .exit { display: none; }
+  body.fullscreen .enter { display: none; }
+  body.fullscreen .exit { display: block; }
+  body.blur { color: var(--muted); }
+  body.blur .logo { opacity: .5; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <svg class="logo" viewBox="0 0 14 14" shape-rendering="crispEdges" aria-hidden="true">
+    <rect x="0" y="0" width="6" height="6" fill="#c0140b"/><rect x="8" y="0" width="6" height="6" fill="#1d6637"/>
+    <rect x="0" y="8" width="6" height="6" fill="#c99a1c"/><rect x="8" y="8" width="6" height="6" fill="#6b5a78"/>
+  </svg>
+  <div class="spacer" id="drag"></div>
+  <button id="min" title="Minimize" aria-label="Minimize">
+    <svg viewBox="0 0 10 10" fill="currentColor" shape-rendering="crispEdges"><rect x="0" y="5" width="10" height="1"/></svg>
+  </button>
+  <button id="full" title="Full screen" aria-label="Full screen">
+    <svg class="enter" viewBox="0 0 10 10" fill="none" stroke="currentColor" shape-rendering="crispEdges"><path d="M0.5 3.5v-3h3M6.5 0.5h3v3M9.5 6.5v3h-3M3.5 9.5h-3v-3"/></svg>
+    <svg class="exit" viewBox="0 0 10 10" fill="none" stroke="currentColor" shape-rendering="crispEdges"><path d="M3.5 0.5v3h-3M9.5 3.5h-3v-3M6.5 9.5v-3h3M0.5 6.5h3v3"/></svg>
+  </button>
+  <button id="close" class="close" title="Close" aria-label="Close">
+    <svg viewBox="0 0 10 10" stroke="currentColor" stroke-width="1.1"><path d="M0 0L10 10M10 0L0 10"/></svg>
+  </button>
+</div>
+<script>
+  const send = (m) => window.ipc.postMessage(m);
+  const drag = document.getElementById('drag');
+  drag.addEventListener('mousedown', (e) => { if (e.button === 0 && e.detail === 1) send('drag'); });
+  drag.addEventListener('dblclick', () => send('fullscreen'));
+  document.getElementById('min').addEventListener('click', () => send('minimize'));
+  document.getElementById('full').addEventListener('click', () => send('fullscreen'));
+  document.getElementById('close').addEventListener('click', () => send('close'));
+  addEventListener('keydown', (e) => {
+    if (e.key === 'F11') { e.preventDefault(); send('fullscreen'); }
+    if (e.key === 'Escape') send('escape');
+  });
+  addEventListener('contextmenu', (e) => e.preventDefault());
+  // In full screen the bar only shows while the pointer is on it.
+  document.documentElement.addEventListener('mouseleave', () => send('leave'));
+  window.__commanderState = (focused, fullscreen) => {
+    const full = document.getElementById('full');
+    document.body.classList.toggle('blur', !focused);
+    document.body.classList.toggle('fullscreen', fullscreen);
+    full.title = fullscreen ? 'Exit full screen' : 'Full screen';
+    full.setAttribute('aria-label', full.title);
+  };
+  requestAnimationFrame(() => requestAnimationFrame(() => send('ready')));
+</script>
+</body>
+</html>
