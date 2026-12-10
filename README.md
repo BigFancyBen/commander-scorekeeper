@@ -4,6 +4,8 @@ The MTG Commander life tracker from [badams.dev/commander](https://badams.dev/co
 
 Four players, 40 life, commander damage, poison, `-1 others` with undo, per-player history and rotation, saved between launches. Same layout as the website: the table layout in a normal window, the phone layouts when the window is small.
 
+![Commander mid-game: four players, one knocked out, commander damage and poison open](docs/screenshots/table.png)
+
 ## Install
 
 Download **Commander-Setup.exe** from the [latest release](https://github.com/BigFancyBen/commander-scorekeeper/releases/latest) and run it. It installs for your user only (no admin prompt) and adds Commander to the Start menu; right-click it there to pin it to the taskbar.
@@ -23,6 +25,10 @@ A few seconds after launch Commander checks the latest GitHub release. When ther
 - The middle title-bar button (or F11, or double-clicking the title bar) toggles full screen. Esc leaves it. In full screen, push the mouse to the top edge to get the title bar back.
 - **Keep Screen On** in the settings menu keeps the display awake while the app is open.
 - Window size, position and full screen are remembered.
+
+| History | Settings | Small window |
+| --- | --- | --- |
+| ![A player's history: life, commander damage and poison changes with times](docs/screenshots/history.png) | ![Game settings: player names, keep screen on, reset](docs/screenshots/settings.png) | ![A narrow window uses the phone layout, with one player flipped to face across the table](docs/screenshots/small-window.png) |
 
 ## How it works
 
@@ -48,12 +54,15 @@ cargo build --release
 .\install.ps1      # build and install this checkout over the installed copy
 ```
 
+`npm run screenshots` (in `web/`) re-renders the images in `docs/screenshots/` from a seeded game: the real UI under the real title bar.
+
 `COMMANDER_TRACE=1` writes launch timings to `%TEMP%\commander-trace.log`. `COMMANDER_NO_UPDATE=1` skips the update check; `COMMANDER_UPDATE_FEED=<url>` points it at another release JSON (for testing against a local server).
 
 ## Release
 
 ```powershell
-.\scriptselease.ps1 0.3.0
+.\scripts
+elease.ps1 0.3.0
 ```
 
 Sets the version in `Cargo.toml`, commits, tags `v0.3.0` and pushes. The tag starts `.github/workflows/release.yml`, which builds the installer (Inno Setup, `installer/commander.iss`) and publishes the release that installed copies update to.
